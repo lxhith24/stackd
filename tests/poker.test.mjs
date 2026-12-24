@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {parseMoney,sessionSchema,validateSession,stats,result,balance,csv,exportRows} from '../lib/poker.ts';
+import {parseMoney,sessionSchema,validateSession,withinSession,stats,result,balance,csv,exportRows} from '../lib/poker.ts';
 const id=()=>crypto.randomUUID();
 function game(){return {id:id(),revision:0,title:'Test game',mode:'personal',venue:'Home',game:'Holdem',stakes:'10/20',notes:'',currency:'USD',start:'2026-01-01T23:00:00.000Z',end:'2026-01-02T01:00:00.000Z',status:'completed',players:[{id:id(),name:'Me',isSelf:true,cashout:550000,entries:[{id:id(),kind:'buyin',amount:200000,at:'2026-01-01T23:00:00.000Z'},{id:id(),kind:'rebuy',amount:100000,at:'2026-01-01T23:30:00.000Z'},{id:id(),kind:'rebuy',amount:100000,at:'2026-01-02T00:30:00.000Z'}]}]};}
 test('decimal money uses exact minor units; rejects negatives and excess precision',()=>{assert.equal(parseMoney('0.29'),29);assert.equal(parseMoney('2000.10'),200010);for(const n of ['','-1','1.001','1e3','NaN'])assert.throws(()=>parseMoney(n));});
@@ -16,3 +16,15 @@ test('exports include guests and protect spreadsheet formula cells',()=>{const s
 
 test('date-only completed sessions preserve profit without inventing hours',()=>{const timed=game(),untimed=game();untimed.id=id();untimed.start='2026-01-02';untimed.end=null;validateSession(sessionSchema.parse(untimed));const total=stats([timed,untimed]);assert.equal(total.profit,300000);assert.equal(total.count,2);assert.equal(total.hours,2);assert.equal(total.hourly,75000);assert.throws(()=>sessionSchema.parse({...untimed,start:'2026-02-30'}));});
 test('pending players are allowed only in active sessions',()=>{const s=game();s.status='active';s.end=null;s.players[0].entries=[];validateSession(s);s.status='completed';assert.throws(()=>validateSession(s),/initial buy-in/);});
+test('entries recorded after a past game are moved inside its times',()=>{
+ const start='2026-01-01T20:00',end='2026-01-01T23:00',now='2026-01-05T10:00';
+ assert.equal(withinSession(now,start,end),end);
+ assert.equal(withinSession('2026-01-01T21:00',start,end),'2026-01-01T21:00');
+ assert.equal(withinSession('2026-01-01T19:00',start,end),start);
+ assert.equal(withinSession(now,start,''),now);
+ assert.equal(withinSession(now,'2026-01-01',end),end);
+ const s=game(),iso=v=>new Date(v).toISOString();s.start=iso(start);s.end=iso(end);for(const e of s.players[0].entries)e.at=iso(now);
+ assert.throws(()=>validateSession(s),/Entry times/);
+ for(const e of s.players[0].entries)e.at=iso(withinSession(now,start,end));
+ validateSession(s);
+});
