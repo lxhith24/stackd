@@ -21,6 +21,8 @@ export function invested(p:Player) { return p.entries.reduce((a,e)=>a+e.amount,0
 export function result(p:Player) { return p.cashout === null ? null : p.cashout-invested(p); }
 export function balance(s:Session) { return s.players.reduce((a,p)=>a+(p.cashout??0)-invested(p),0); }
 export function hours(s:Session) { return s.end && s.start.includes('T') ? (Date.parse(s.end)-Date.parse(s.start))/3600000 : 0; }
+// Local 'YYYY-MM-DDTHH:mm' values, which sort chronologically. A new past game stamps its entries when the form opens, after the game ended.
+export function withinSession(at:string,start:string,end:string) { const latest=end&&at>end?end:at; return start.includes('T')&&latest<start?start:latest; }
 export function validateSession(s:Session,acceptImbalance=false) {
  const ids=[...s.players.map(p=>p.id),...s.players.flatMap(p=>p.entries.map(e=>e.id))];
  if(new Set(ids).size!==ids.length) throw new Error('Player and entry identifiers must be unique.');
